@@ -13,9 +13,9 @@ Students across Class 10, Intermediate, undergraduate engineering, and final-yea
 
 **CareerBloom AI** unifies deterministic career engineering with server-side Gemini Flash (`gemini-flash-latest`) intelligence across **eight connected modules** and **seven signature innovations**:
 
-- **Guest-first, cloud-sync optional workspace**: Immediate access with LocalStorage persistence for guests (so judges and learners can test the full CareerOS immediately), plus **Firebase Authentication** (Google Sign-In active, Email/Password registration + email verification + password reset, and GitHub OAuth) and **Cloud Firestore** real-time cross-device synchronization with explicit-consent Guest-to-Cloud migration and zero cross-account leakage.
+- **Guest-first, cloud-sync optional workspace**: Immediate access with LocalStorage persistence for guests (so judges and learners can test the full CareerOS immediately), plus **Firebase Authentication** (Google Sign-In active, Email/Password registration + email verification + password reset, and GitHub OAuth) and **Cloud Firestore** real-time cross-device synchronization with explicit-consent Guest-to-Cloud migration and owner-scoped access controls.
 - **Deterministic + AI Hybrid Architecture**: Compatibility scoring, weighted skill gaps, exam-aware rescheduling, recovery plans, deadline expiry checks, and resume keyword coverage run deterministically in TypeScript; Gemini enriches personalized explanations, project architecture, Google Search-grounded opportunities, mock interview evaluations, and trilingual mentoring, with seamless deterministic fallback during upstream demand spikes.
-- **Accessible Desktop & Mobile Workspace**: Collapsible desktop sidebar (`w-64` ↔ `w-[76px]` with persisted state), contextual top header with profile avatar & Account Menu, responsive mobile drawer, WCAG 2.2 AA contrast in both **Ivory & Emerald** light mode and **Black & Champagne Gold** dark mode, interactive SVG charts, and `prefers-reduced-motion` support.
+- **Accessible Desktop & Mobile Workspace**: Collapsible desktop sidebar (`w-64` ↔ `w-[76px]` with persisted state), contextual top header with profile avatar & Account Menu, responsive mobile drawer, contrast-focused styling in both **Ivory & Emerald** light mode and **Black & Champagne Gold** dark mode, interactive SVG charts, and `prefers-reduced-motion` support.
 
 ---
 
@@ -138,23 +138,33 @@ Run the automated test suite:
 npm test
 ```
 
-### Measured Verification Results (Executed on Audited Workspace)
-- **TypeScript Typecheck (`npm run lint` / `tsc --noEmit`)**: Passed with 0 errors.
-- **Firestore Security Rules Lint (`npx eslint firestore.rules`)**: Passed with 0 errors/warnings (`@firebase/eslint-plugin-security-rules`).
-- **Automated Test Suite (`npm test` / Vitest v5.1.2)**: **5 test files, 29/29 tests passed (100%)** in `13.31s` with zero console/React errors:
-  - `src/test/engine.test.ts` (10 tests): Stage matching, live sensitivity, weighted skill gap math, budget-constrained roadmaps, exam-aware rescheduling, Career Recovery Mode, expired opportunity & URL scheme filtering, sanitization, Digital Twin trajectory, DOCX parsing, and Markdown exports.
-  - `src/test/server.test.ts` (9 tests): `/favicon.ico` `204`, `/api/health` secret-safety, malformed JSON & Zod `400` validation, resume consent gate, deterministic fallbacks, official portals fallback, multilingual Telugu/Hindi agent fallback, `429` rate limiting, and Firebase ID token `401`/`403`/`200` verification + forged token rejection.
-  - `src/test/firestore.rules.test.ts` (4 tests): Default-deny & owner/verified rules assertions, split PII verification, resume exclusion & payload size clamping (`sanitizeWorkspaceForFirestore`), and guest migration state detection.
-  - `src/test/auth.ui.test.tsx` (4 tests): All four active providers (Google, Email/Password, GitHub, LinkedIn OIDC `oidc.linkedin`), OAuth popup cancellation & existing-account conflict handling, Firebase error mapping, Guest Mode fallback, and logout private data cleanup.
-  - `src/test/app.e2e.test.tsx` (2 tests): Full student journeys across Landing, Dashboard, Collapsible Sidebar, Weekly Chart, Explainable AI, Roadmap, Skill DNA & Passport, Project Lab README, Identity Studio consent gate, Digital Twin, Opportunity Radar → Job Readiness sync, Mock Interview, and Telugu Agent proposals.
-- **Production Vite Build (`npm run build`)**: Built cleanly in `1.41s` with route-level code splitting.
-- **Dependency Audit (`bun audit`)**: Reports 2 transitive advisories in `@grpc/grpc-js@1.9.16` (`1 high`, `1 low`, pinned by `@firebase/firestore` gRPC Node transport; not used in the browser bundle or `verifyIdToken`).
+### Reproducible verification
+
+The [GitHub Actions quality workflow](https://github.com/Jaideep-Programmer/careerbloom-ai/actions) runs type checking, planner tests, regression tests, the production build and a high-severity dependency audit on `main`. Consult the run associated with the submitted commit for actual results; a test pass is not a coverage percentage or a complete security guarantee.
+
+| Evaluation focus | Implementation and verification |
+| --- | --- |
+| Code quality | Typed request and response contracts, shared deterministic engine, server-side AI adapter; type checking |
+| Security | Firebase token verification, owner-scoped rules, input limits, consent before resume analysis; API and rules tests, dependency audit |
+| Efficiency | Bounded AI timeouts, cache and provider prerequisite cooldown; production build and failure classification tests |
+| Testing | Planner constraints, API fallbacks, authentication, workspace journeys and invalid input regression tests |
+| Accessibility | Semantic controls, keyboard focus, responsive layout, reduced motion and live announcements; UI tests and manual review |
+| Problem alignment | Stage-aware discovery, skill-gap scoring, constrained roadmaps, exam protection, recovery and affordable milestone ranking; engine and API tests |
+
+### Assumptions and offline behavior
+
+- Chosen vertical: AI-Powered Career OS, from career confusion to career clarity. The primary workflow is discovery, career selection, practical skill development and review; other education stages are supported.
+- Compatibility and project impact are estimates based on reported interests, skills and constraints, not psychometric assessments or guarantees.
+- Gemini enrichment is optional. The server can provide rule-based plans, rank saved unfinished project milestones by affordable skill-gap impact, and advise on recorded exam windows. Unrelated technical questions are explicitly marked unsupported in fallback mode rather than answered with invented advice.
+- User approval is required before applying proposed workspace changes. Live opportunities and AI availability depend on external service limits.
+- A passing CI run does not verify live Firebase OAuth, deployed Gemini connectivity, or full WCAG conformance. Those require separate manual verification.
+
 
 ---
 
 ## 9. Known Limitations
 
-- **Firebase Console Domain Allowlist**: Google Sign-In, Email/Password, GitHub OAuth, and LinkedIn OIDC (`oidc.linkedin`) are active (`VITE_ENABLE_GITHUB_AUTH=true`, `VITE_ENABLE_LINKEDIN_OIDC=true`). Deployed Cloud Run domains must remain allowlisted in Firebase Console → Authentication → Settings → Authorized domains.
+- **Firebase Console Domain Allowlist**: Google and GitHub OAuth and email/password are supported; LinkedIn OIDC is disabled in the current deployment. Add the actual deployed host to Firebase Authentication → Settings → Authorized domains.
 - **Client-Side Guest Mode Storage**: Unauthenticated guest workspaces remain stored locally in browser `localStorage` until the student creates/signs into a verified account and explicitly accepts migration.
 - **Live Opportunity Grounding & Upstream Demand**: Live Google Search grounding and Gemini enrichment depend on upstream API availability (`GEMINI_API_KEY`) and gracefully fall back to deterministic calculations and the Official Portals Directory.
 - **Scanned Image PDFs**: Browser PDF extraction reads embedded text streams; image-only scanned PDFs prompt the student to paste text directly.
