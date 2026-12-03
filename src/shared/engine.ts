@@ -407,101 +407,100 @@ export function generateRoadmap(
 /**
  * Exam-Aware Rebalancer on an existing roadmap
  */
+/** Allocate unfinished sessions in chronological order, preserving completed
+ * evidence. Seven-day capacity blocks are anchored to the replan date.
+ * A protected exam interval is skipped in one jump, even for long exams.
+ */
+function replanUnfinished(
+  roadmap: CareerRoadmap,
+  examPeriods: ExamPeriod[],
+  weeklyHours: number,
+  startDateIso: string,
+  recovery: boolean
+): CareerRoadmap {
+  const weeklyCapacityMinutes = Math.max(0, Math.floor(weeklyHours * 60));
+  if (weeklyCapacityMinutes === 0) return roadmap;
+  const dailyCap = Math.ceil(weeklyCapacityMinutes / 7);
+  const totalDays = roadmap.horizon === '7d' ? 7 : roadmap.horizon === '30d' ? 30 : 90;
+  const examProtectedDays = Array.from({length: totalDays}, (_, i) =>
+    isDateInExamWindow(addDaysISO(startDateIso, i), examPeriods)).filter(Boolean).length;
+  const offsetOf = (date: string) => Math.round((Date.parse(date) - Date.parse(startDateIso)) / 86_400_000);
+  const dayUsed = new Map<number, number>();
+  const weekUsed = new Map<number, number>();
+  const reserve = (offset: number, minutes: number) => {
+    dayUsed.set(offset, (dayUsed.get(offset) ?? 0) + minutes);
+    const week = Math.floor(offset / 7);
+    weekUsed.set(week, (weekUsed.get(week) ?? 0) + minutes);
+  };
+  const completed = roadmap.tasks.filter(t => t.status === 'completed');
+  for (const task of completed) {
+    const offset = offsetOf(task.scheduledDate);
+    if (Number.isFinite(offset) && offset >= 0) reserve(offset, task.estimatedMinutes);
+  }
+  let cursor = 0;
+  const unfinished = roadmap.tasks.filter(t => t.status !== 'completed')
+    .sort((a,b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.dayOffset-b.dayOffset);
+  const replanned = unfinished.map(task => {
+    const missed = recovery && task.status === 'missed';
+    const duration = Math.max(1, Math.min(dailyCap, missed ? Math.round(task.estimatedMinutes * 0.75) : task.estimatedMinutes));
+    const originalOffset = offsetOf(task.scheduledDate);
+    let offset = Math.max(cursor, recovery ? 0 : Number.isFinite(originalOffset) ? originalOffset : 0);
+    let examAdjusted = false;
+    while (true) {
+      const date = addDaysISO(startDateIso, offset);
+      const blocked = examPeriods.filter(e => date >= addDaysISO(e.startDate, -1) && date <= e.endDate);
+      if (blocked.length) {
+        const last = blocked.reduce((latest, e) => e.endDate > latest ? e.endDate : latest, date);
+        offset = Math.max(offset + 1, offsetOf(last) + 1);
+        examAdjusted = true;
+        continue;
+      }
+      const week = Math.floor(offset / 7);
+      if ((weekUsed.get(week) ?? 0) + duration > weeklyCapacityMinutes) {
+        offset = (week + 1) * 7;
+        continue;
+      }
+      if ((dayUsed.get(offset) ?? 0) + duration > dailyCap) {
+        offset += 1;
+        continue;
+      }
+      reserve(offset, duration);
+      cursor = offset + 1;
+      const moved = date !== task.scheduledDate || duration !== task.estimatedMinutes;
+      return {
+        ...task, dayOffset: offset, scheduledDate: date, estimatedMinutes: duration,
+        status: missed || moved ? 'rescheduled' as const : task.status,
+        examAdjusted: examAdjusted || isDateInExamWindow(task.scheduledDate, examPeriods),
+        recoveryTag: missed || task.recoveryTag,
+        description: missed ? `${task.description} (Recovery sprint: focused essentials only)` : task.description,
+      };
+    }
+  });
+  return {
+    ...roadmap, weeklyCapacityMinutes, examProtectedDays,
+    recoveryActive: recovery || roadmap.recoveryActive,
+    tasks: [...completed, ...replanned].sort((a,b) => a.scheduledDate.localeCompare(b.scheduledDate)),
+  };
+}
+
 export function applyExamAwareReschedule(
   roadmap: CareerRoadmap,
   examPeriods: ExamPeriod[],
   weeklyHours: number,
   startDateIso: string = todayISO()
 ): CareerRoadmap {
-  const dailyBudgetMinutes = Math.max(30, Math.round((weeklyHours * 60) / 6));
-  const totalDays = roadmap.horizon === '7d' ? 7 : roadmap.horizon === '30d' ? 30 : 90;
-
-  let examProtectedDays = 0;
-  for (let d = 0; d < totalDays; d += 1) {
-    if (isDateInExamWindow(addDaysISO(startDateIso, d), examPeriods)) {
-      examProtectedDays += 1;
-    }
-  }
-
-  let nextPostExamDay = 0;
-  const updatedTasks = roadmap.tasks.map((task) => {
-    if (task.status === 'completed') return task; // Always retain completed work
-    const inExam = isDateInExamWindow(task.scheduledDate, examPeriods);
-    if (!inExam) return { ...task, examAdjusted: false };
-
-    // Find next free non-exam day
-    let candidateOffset = Math.max(task.dayOffset + 1, nextPostExamDay);
-    let safety = 0;
-    while (
-      isDateInExamWindow(addDaysISO(startDateIso, candidateOffset), examPeriods) &&
-      safety < 45
-    ) {
-      candidateOffset += 1;
-      safety += 1;
-    }
-    nextPostExamDay = candidateOffset + 1;
-    return {
-      ...task,
-      dayOffset: candidateOffset,
-      scheduledDate: addDaysISO(startDateIso, candidateOffset),
-      estimatedMinutes: Math.min(task.estimatedMinutes, dailyBudgetMinutes),
-      status: 'rescheduled' as const,
-      examAdjusted: true,
-    };
-  });
-
-  return {
-    ...roadmap,
-    tasks: updatedTasks.sort((a, b) => a.dayOffset - b.dayOffset),
-    examProtectedDays,
-  };
+  return replanUnfinished(roadmap, examPeriods, weeklyHours, startDateIso, false);
 }
 
-/**
- * 4. Career Recovery Mode: Realistic smaller plan when tasks are missed
- */
+/** Recovery preserves every task, compresses missed sessions and protects exams. */
 export function applyRecoveryPlan(
   roadmap: CareerRoadmap,
   weeklyHours: number,
-  referenceDateIso: string = todayISO()
+  referenceDateIso: string = todayISO(),
+  examPeriods: ExamPeriod[] = []
 ): CareerRoadmap {
-  const completed = roadmap.tasks.filter((t) => t.status === 'completed');
-  const missed = roadmap.tasks.filter((t) => t.status === 'missed');
-  const pending = roadmap.tasks.filter((t) => t.status === 'pending' || t.status === 'rescheduled');
-
-  if (missed.length === 0) return roadmap;
-
-  // Compress every missed task to a focused session without dropping the backlog.
-  const dailyBudget = Math.max(30, Math.round((weeklyHours * 60) / 6));
-  const recoveryCap = dailyBudget;
-
-  const recoveredMissed = missed
-    .sort((a, b) => (b.isMilestone ? 1 : 0) - (a.isMilestone ? 1 : 0))
-    .map((task, idx) => ({
-      ...task,
-      dayOffset: idx * 2,
-      scheduledDate: addDaysISO(referenceDateIso, idx * 2),
-      estimatedMinutes: Math.min(recoveryCap, Math.max(25, Math.round(task.estimatedMinutes * 0.75))),
-      status: 'rescheduled' as const,
-      recoveryTag: true,
-      description: `${task.description} (Recovery sprint: focused essentials only)`,
-    }));
-
-  const shiftedPending = pending.map((task, idx) => {
-    const offset = recoveredMissed.length * 2 + idx * 2;
-    return {
-      ...task,
-      dayOffset: offset,
-      scheduledDate: addDaysISO(referenceDateIso, offset),
-      status: task.status === 'pending' ? ('rescheduled' as const) : task.status,
-    };
-  });
-
-  return {
-    ...roadmap,
-    recoveryActive: true,
-    tasks: [...completed, ...recoveredMissed, ...shiftedPending].sort((a, b) => a.dayOffset - b.dayOffset),
-  };
+  if (!roadmap.tasks.some(t => t.status === 'missed')) return roadmap;
+  return replanUnfinished(roadmap, examPeriods, weeklyHours, referenceDateIso, true);
 }
 
 /**
