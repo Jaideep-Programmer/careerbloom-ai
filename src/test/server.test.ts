@@ -298,6 +298,36 @@ describe('CareerBloom AI Express API Integration', () => {
     expect(invalid.status).toBe(400);
   });
 
+  it('answers exam questions using upcoming saved dates and avoids unrelated recovery', async () => {
+    const profile = {...SAMPLE_PERSONAS[1].profile, examPeriods: [
+      {id:'past',title:'Old exam',startDate:'2000-01-01',endDate:'2000-01-02'},
+      {id:'future',title:'Semester exams',startDate:'2099-01-01',endDate:'2099-01-03'},
+    ]};
+    const workspaceSummary = {profile,skillCoveragePercent:0,roadmapCompletedCount:0,
+      roadmapMissedCount:1,savedProjectsCount:0,activeApplicationsCount:0,upcomingDeadlines:[],recentHistory:[]};
+    const ask = (message:string, summary = workspaceSummary) => fetch(`${baseUrl}/api/ai/agent`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message,language:'en',workspaceSummary:summary}),
+    });
+    const response = await ask('How should I adjust my roadmap around my upcoming exams?');
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.source).toBe('deterministic_fallback');
+    expect(data.reply).toContain('Semester exams');
+    expect(data.reply).not.toContain('Old exam');
+    expect(data.nextBestAction).toContain('Rebalance Roadmap Around Exams');
+    expect(data.proposal).toBeNull();
+    const missing = await ask('Help with exams',{...workspaceSummary,profile:{...profile,examPeriods:[]}});
+    expect((await missing.json()).reply).toContain('No upcoming exam window');
+    const technical = await ask('Explain Python functions with a simple example.');
+    const answer = await technical.json();
+    expect(answer.reply).toContain('cannot reliably answer');
+    expect(answer.proposal).toBeNull();
+    expect(answer.weeklyPlan).toEqual([]);
+    const unrelated = await ask('What is the weather?');
+    expect((await unrelated.json()).proposal).toBeNull();
+  });
+
   it('enforces configurable rate limiting with 429', async () => {
     const limitedApp = express();
     limitedApp.use('/api', createRateLimiter({ windowMs: 10_000, maxRequests: 2 }), createApiRouter());
