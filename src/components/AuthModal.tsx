@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -94,6 +94,7 @@ export function AuthModal() {
   } = useAuth();
   const { updateProfile, announce, cloudSyncStatus } = useWorkspace();
 
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -122,13 +123,37 @@ export function AuthModal() {
 
   useEffect(() => {
     if (!authModalOpen) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    )).filter(el => el.tabIndex >= 0 && !el.closest('[hidden], [inert], [aria-hidden="true"]') &&
+      getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden');
+    (focusable()[0] ?? dialog).focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         closeAuthModal();
+      } else if (e.key === 'Tab') {
+        const items = focusable();
+        const first = items[0];
+        const last = items[items.length - 1];
+        const current = document.activeElement;
+        if (!first || !last) {
+          e.preventDefault();
+          dialog.focus();
+        } else if (!items.includes(current as HTMLElement) || (e.shiftKey ? current === first : current === last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
   }, [authModalOpen, closeAuthModal]);
 
   if (!authModalOpen) return null;
@@ -271,6 +296,8 @@ export function AuthModal() {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
