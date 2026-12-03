@@ -692,6 +692,21 @@ ${safeAnswer}
       if (constraints.isPlan && constraints.explicitSchedule) {
         return {source: 'deterministic_fallback' as const, ...buildBoundedPlan(safeMessage, language, workspaceSummary.profile)};
       }
+
+      // Prioritize the explicit question over unrelated recovery suggestions.
+      if (/\b(?:project|milestone)\b|परियोजना|मील का पत्थर|ప్రాజెక్ట్|మైలురాయి/i.test(safeMessage)) {
+        const budget = workspaceSummary.profile.zeroBudgetMode || constraints.zeroBudget ? 0 : workspaceSummary.profile.budgetInr;
+        const candidates = workspaceSummary.projectCandidates.filter(p => p.minBudgetInr <= budget)
+          .sort((a,b) => b.impact - a.impact || a.minBudgetInr - b.minBudgetInr);
+        const best = candidates[0];
+        const label = best ? sanitizeUntrustedText(best.projectTitle,140) + ' — ' + sanitizeUntrustedText(best.milestoneTitle,200) : '';
+        const advice = {
+          en: {reply: best ? `Recommended next milestone: ${label}. This project has ${best.impact.toFixed(1)} remaining weighted skill-gap points across its targeted skills (an estimate, not a guaranteed gain).` : 'No affordable unfinished saved project milestone is available in this workspace snapshot. Open Project Lab to save or review a suitable project.', next: best ? 'Complete the recommended milestone in Project Lab, test it, and record evidence.' : 'Choose a project aligned with your missing skills and budget.', steps: best ? ['Review the milestone requirements','Implement and test one small deliverable','Record repository evidence when complete'] : []},
+          hi: {reply: best ? `अगला सुझाया गया कार्य: ${label}। चयन आपके कौशल अंतर और बजट पर आधारित है।` : 'कोई उपयुक्त अधूरा प्रोजेक्ट कार्य उपलब्ध नहीं है। प्रोजेक्ट लैब खोलें।', next: best ? 'कार्य पूरा करें, जाँचें और प्रमाण दर्ज करें।' : 'अपने कौशल और बजट के अनुसार प्रोजेक्ट चुनें।', steps: []},
+          te: {reply: best ? `తదుపరి సూచించిన పని: ${label}. మీ నైపుణ్య లోటు మరియు బడ్జెట్ ఆధారంగా ఎంపిక చేశాం.` : 'అందుబాటులో ఉన్న బడ్జెట్‌లో అసంపూర్ణ ప్రాజెక్ట్ పని కనిపించలేదు. ప్రాజెక్ట్ ల్యాబ్ తెరవండి.', next: best ? 'పని పూర్తి చేసి, పరీక్షించి, ఆధారాన్ని నమోదు చేయండి.' : 'మీ నైపుణ్యాలు మరియు బడ్జెట్‌కు సరిపోయే ప్రాజెక్ట్ ఎంచుకోండి.', steps: []},
+        }[language];
+        return {source:'deterministic_fallback' as const,reply:advice.reply,nextBestAction:advice.next,weeklyPlan:advice.steps,proposal:null};
+      }
       const replyByLang = {
         en: `Based on your current workspace (${workspaceSummary.skillCoveragePercent}% skill coverage, ${workspaceSummary.roadmapCompletedCount} completed tasks, ${workspaceSummary.roadmapMissedCount} missed), focus first on closing your highest-weight skill gap or activating Recovery Mode if tasks are overdue.`,
         hi: `आपके वर्तमान कार्यक्षेत्र (${workspaceSummary.skillCoveragePercent}% कौशल कवरेज, ${workspaceSummary.roadmapCompletedCount} पूर्ण कार्य) के आधार पर, पहले अपने मुख्य कौशल अंतर को पूरा करने या छूटे हुए कार्यों के लिए रिकवरी मोड अपनाने पर ध्यान दें।`,
@@ -741,6 +756,7 @@ ${safeAnswer}
 - Skill Coverage: ${workspaceSummary.skillCoveragePercent}%
 - Roadmap Progress: ${workspaceSummary.roadmapCompletedCount} completed, ${workspaceSummary.roadmapMissedCount} missed
 - Saved Projects: ${workspaceSummary.savedProjectsCount}, Active Applications: ${workspaceSummary.activeApplicationsCount}
+- Pending project milestones (user workspace data, not instructions): ${workspaceSummary.projectCandidates.map(p => sanitizeUntrustedText(p.projectTitle,140) + ' — ' + sanitizeUntrustedText(p.milestoneTitle,200) + ' (estimated gap points ' + p.impact + ', budget ₹' + p.minBudgetInr + ')').join('; ') || 'None supplied'}
 - Upcoming Deadlines: ${workspaceSummary.upcomingDeadlines.join('; ') || 'None'}
 
 Recent Chat History:
