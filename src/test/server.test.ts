@@ -272,6 +272,32 @@ describe('CareerBloom AI Express API Integration', () => {
     expect(dataTe.proposal?.actionType).toBe('enable_recovery_mode');
   });
 
+  it('prioritizes real affordable project milestones instead of unrelated recovery', async () => {
+    const profile = {...SAMPLE_PERSONAS[1].profile, zeroBudgetMode: true, budgetInr: 0};
+    const summary = {profile, skillCoveragePercent: 0, roadmapCompletedCount: 0,
+      roadmapMissedCount: 1, savedProjectsCount: 3, activeApplicationsCount: 0,
+      upcomingDeadlines: [], recentHistory: [], projectCandidates: [
+        {projectTitle:'Paid project', milestoneTitle:'Paid task', impact:90, minBudgetInr:500},
+        {projectTitle:'Small project', milestoneTitle:'Small task', impact:10, minBudgetInr:0},
+        {projectTitle:'Campus API', milestoneTitle:'Test REST endpoint', impact:40, minBudgetInr:0},
+      ]};
+    const request = (workspaceSummary: typeof summary) => fetch(`${baseUrl}/api/ai/agent`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message:'Which project milestone should I finish next for maximum skill impact?',language:'en',workspaceSummary}),
+    });
+    const response = await request(summary);
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.source).toBe('deterministic_fallback');
+    expect(data.reply).toContain('Campus API — Test REST endpoint');
+    expect(data.reply).not.toContain('Paid task');
+    expect(data.proposal).toBeNull();
+    const empty = await request({...summary, projectCandidates:[]});
+    expect((await empty.json()).reply).toContain('No affordable unfinished');
+    const invalid = await request({...summary, projectCandidates:[{...summary.projectCandidates[0],impact:-1}]});
+    expect(invalid.status).toBe(400);
+  });
+
   it('enforces configurable rate limiting with 429', async () => {
     const limitedApp = express();
     limitedApp.use('/api', createRateLimiter({ windowMs: 10_000, maxRequests: 2 }), createApiRouter());
