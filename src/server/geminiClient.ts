@@ -156,6 +156,12 @@ export async function generateStructuredJson<T>(options: {
           return { data: validated, model };
         } catch (err) {
           lastError = err;
+console.warn('Gemini diagnostic:', model,
+  err instanceof Error ? err.name : 'UnknownError',
+  (err as {status?: number})?.status,
+  classifyGeminiError(err),
+  (err instanceof Error ? err.message : '').match(/\b(400|401|403|404|429|500|503|INVALID_ARGUMENT|FAILED_PRECONDITION|API_KEY_INVALID|RESOURCE_EXHAUSTED|PERMISSION_DENIED|UNAVAILABLE)\b/g)
+);
           if (isFatalAuthError(err)) {
             throw err;
           }
