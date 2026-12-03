@@ -13,6 +13,7 @@ export async function createServer() {
   const app = express();
   const isProd = process.env.NODE_ENV === 'production' || process.argv.includes('--production');
 
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
   // Baseline security headers (allow OAuth popups via same-origin-allow-popups)
@@ -25,11 +26,19 @@ export async function createServer() {
     next();
   });
 
+  // API responses can contain personal career or resume information. Never cache them in browsers or shared proxies.
+  app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   app.use(express.json({ limit: '256kb' }));
   app.get('/favicon.ico', (_req: Request, res: Response) => {
     res.status(204).end();
   });
   app.use('/api', createRateLimiter(), createApiRouter());
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
 
   // Malformed JSON error handler
   app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
