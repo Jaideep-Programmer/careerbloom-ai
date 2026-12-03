@@ -159,6 +159,32 @@ describe('CareerBloom AI Deterministic Engine', () => {
     expect(movedTask?.scheduledDate && movedTask.scheduledDate > '2026-12-16').toBe(true);
   });
 
+  it('rebalance and recovery skip long overlapping exam periods, keep every task, and respect capacity', () => {
+    const start = '2027-01-01';
+    const profile = {...SAMPLE_PERSONAS[1].profile, examPeriods: []};
+    const roadmap = generateRoadmap(profile,'30d',start);
+    roadmap.tasks[0].status = 'completed';
+    roadmap.tasks[1].status = 'missed';
+    const exams = [
+      {id:'e1',title:'Exam term',startDate:'2027-01-02',endDate:'2027-03-01'},
+      {id:'e2',title:'Extended exams',startDate:'2027-03-01',endDate:'2027-03-10'},
+    ];
+    for (const result of [applyExamAwareReschedule(roadmap,exams,1,start),applyRecoveryPlan(roadmap,1,start,exams)]) {
+      expect(result.tasks.map(t=>t.id).sort()).toEqual(roadmap.tasks.map(t=>t.id).sort());
+      expect(result.tasks.find(t=>t.status==='completed')).toEqual(roadmap.tasks[0]);
+      const unfinished = result.tasks.filter(t=>t.status!=='completed');
+      expect(unfinished.every(t=>t.scheduledDate>'2027-03-10')).toBe(true);
+      expect(new Set(unfinished.map(t=>t.scheduledDate)).size).toBe(unfinished.length);
+      const weekly = new Map<number,number>();
+      for (const t of unfinished) {
+        expect(t.estimatedMinutes).toBeLessThanOrEqual(9);
+        const w = Math.floor(t.dayOffset/7);
+        weekly.set(w,(weekly.get(w)??0)+t.estimatedMinutes);
+      }
+      expect([...weekly.values()].every(v=>v<=60)).toBe(true);
+    }
+  });
+
   it('activates Career Recovery Mode for missed tasks without deleting completed work', () => {
     const profile = SAMPLE_PERSONAS[2].profile;
     const roadmap = generateRoadmap(profile, '7d', '2026-12-01');
