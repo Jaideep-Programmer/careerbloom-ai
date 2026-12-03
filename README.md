@@ -9,6 +9,10 @@
 
 Students across Class 10, Intermediate, undergraduate engineering, and final-year placement cycles face fragmented career advice, generic one-size-fits-all roadmaps, unverified opportunity links, unrealistic study schedules that collapse during college exams, and AI tools that fabricate skills or ATS scores.
 
+**Chosen vertical:** AI-Powered Career OS — From career confusion to career clarity.
+
+**Primary demo persona:** An undergraduate student balancing placement preparation, college exams, a limited weekly study budget, and free learning resources. Other education stages remain available as supported variations; the primary journey is discover → compare → plan → practise → review.
+
 ## 2. Solution Overview
 
 **CareerBloom AI** unifies deterministic career engineering with server-side Gemini Flash (`gemini-flash-latest`) intelligence across **eight connected modules** and **seven signature innovations**:
@@ -33,8 +37,8 @@ Students across Class 10, Intermediate, undergraduate engineering, and final-yea
 
 ### Seven Signature Innovations
 - **Career Digital Twin**: Compares two career tracks interactively across weekly hours, starting skill headstart, exam buffers, and monthly budget with an interactive SVG readiness trajectory curve and explicit model assumptions.
-- **Exam-Aware Planner**: Protects entered exam windows and 1-day buffers, shifting heavy tasks afterward while preserving completed work and displaying protected day counts.
-- **Career Recovery Mode**: Compresses missed tasks into realistic 75% catch-up sprints with before/after minute comparisons rather than piling up impossible backlogs.
+- **Exam-Aware Planner**: Protects entered exam windows and a one-day buffer, schedules only sessions that fit the available time, and shifts unfinished tasks beyond exams when rebalancing. Completed work is preserved.
+- **Career Recovery Mode**: Reschedules every unfinished task rather than discarding the backlog, compresses missed sessions toward 75% of their original duration, respects the current weekly cap and skips protected exam dates.
 - **Skill Evidence Passport**: Separates **Self-Reported** (85% weight), **Assessed** (quiz-verified, 100% weight), and **Project-Demonstrated** (100% weight) evidence with inline URL verification and Markdown/JSON export.
 - **Zero-Budget Journey**: Filters resources and roadmaps exclusively to free open-courseware (NPTEL, MDN, Kaggle, freeCodeCamp, Official Docs).
 - **Explainable AI**: "Why This Recommendation" trace exposing profile factors, skill gaps, constraints, and assumptions.
@@ -140,7 +144,7 @@ npm test
 
 ### Reproducible verification
 
-The [GitHub Actions quality workflow](https://github.com/Jaideep-Programmer/careerbloom-ai/actions) runs type checking, planner tests, regression tests, the production build and a high-severity dependency audit on `main`. Consult the run associated with the submitted commit for actual results; a test pass is not a coverage percentage or a complete security guarantee.
+The [GitHub Actions quality workflow](https://github.com/Jaideep-Programmer/careerbloom-ai/actions) runs type checking, planner tests with measured native Node coverage, Firestore rules lint, regression tests, the production build and a high-severity dependency audit on `main`. Consult the run associated with the submitted commit for actual results; a test pass is not a coverage percentage or a complete security guarantee.
 
 | Evaluation focus | Implementation and verification |
 | --- | --- |
@@ -150,6 +154,13 @@ The [GitHub Actions quality workflow](https://github.com/Jaideep-Programmer/care
 | Testing | Planner constraints, API fallbacks, authentication, workspace journeys and invalid input regression tests |
 | Accessibility | Semantic controls, keyboard focus, responsive layout, reduced motion and live announcements; UI tests and manual review |
 | Problem alignment | Stage-aware discovery, skill-gap scoring, constrained roadmaps, exam protection, recovery and affordable milestone ranking; engine and API tests |
+
+### Constraint guarantees and test boundaries
+
+- New roadmaps never wrap to earlier dates or exceed the weekly time budget in each seven-day block anchored to the planning start. Protected exam dates receive no new tasks. If the horizon is too short, the planner produces fewer sessions instead of overbooking.
+- Exam rebalance and recovery can extend beyond the original horizon. They preserve all completed and unfinished tasks, including overlapping or long exam windows. Historical completed work is not rewritten even if it predates a revised time limit.
+- Production HTTP tests verify privacy (`Cache-Control: no-store`), security headers, JSON 404 responses, malformed JSON and oversized payload rejection.
+- The native Node coverage report covers the offline agent planner, not the entire application. No unmeasured global coverage percentage is claimed.
 
 ### Assumptions and offline behavior
 
