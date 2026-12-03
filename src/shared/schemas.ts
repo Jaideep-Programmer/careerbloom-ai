@@ -106,6 +106,12 @@ export const AgentChatRequestSchema = z.object({
     roadmapCompletedCount: z.number().min(0).max(500),
     roadmapMissedCount: z.number().min(0).max(500),
     savedProjectsCount: z.number().min(0).max(100),
+    projectCandidates: z.array(z.object({
+      projectTitle: z.string().min(1).max(140),
+      milestoneTitle: z.string().min(1).max(200),
+      impact: z.number().min(0).max(1000),
+      minBudgetInr: z.number().min(0).max(500000),
+    })).max(20).default([]),
     activeApplicationsCount: z.number().min(0).max(100),
     upcomingDeadlines: z.array(z.string().max(140)).max(10),
     recentHistory: z
