@@ -482,7 +482,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => {
       const current = prev.roadmaps[horizon];
       if (!current) return prev;
-      const recovered = applyRecoveryPlan(current, prev.profile.weeklyHours);
+      const recovered = applyRecoveryPlan(current, prev.profile.weeklyHours, undefined, prev.profile.examPeriods);
       return {
         ...prev,
         roadmaps: {
@@ -757,7 +757,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       let nextRoadmaps = { ...prev.roadmaps };
 
       if (prop.actionType === 'enable_recovery_mode' && nextRoadmaps['7d']) {
-        nextRoadmaps['7d'] = applyRecoveryPlan(nextRoadmaps['7d'], nextProfile.weeklyHours);
+        nextRoadmaps['7d'] = applyRecoveryPlan(nextRoadmaps['7d'], nextProfile.weeklyHours, undefined, nextProfile.examPeriods);
       } else if (prop.actionType === 'set_weekly_hours') {
         const hrs = Number(prop.payload.targetValue);
         if (hrs >= 2 && hrs <= 50) {
