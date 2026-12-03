@@ -707,6 +707,37 @@ ${safeAnswer}
         }[language];
         return {source:'deterministic_fallback' as const,reply:advice.reply,nextBestAction:advice.next,weeklyPlan:advice.steps,proposal:null};
       }
+      // An exam question needs dates and actionable planning, not generic skill advice.
+      if (/\b(?:exams?|midterms?|semester exams?|test dates?)\b|परीक्षा|పరీక్ష/i.test(safeMessage)) {
+        const today = new Date().toISOString().slice(0, 10);
+        const upcoming = workspaceSummary.profile.examPeriods
+          .filter(e => e.endDate >= today && e.startDate <= e.endDate)
+          .sort((a,b) => a.startDate.localeCompare(b.startDate));
+        const exam = upcoming[0];
+        const window = exam ? sanitizeUntrustedText(exam.title,120) + ' (' + exam.startDate + ' – ' + exam.endDate + ')' : '';
+        const advice = {
+          en: {reply: exam ? `Your next recorded exam window is ${window}. Protect those days and move heavy career tasks outside the window; keep completed work intact.` : 'No upcoming exam window is recorded. Add your actual exam dates before recalculating the roadmap.', next: exam ? 'Open Adaptive GPS and select Rebalance Roadmap Around Exams.' : 'Open Adaptive GPS and add an exam window.', steps: ['Keep exam days free of heavy career tasks.','Rebalance the existing roadmap; do not increase your weekly time limit.','Review the revised dates before applying changes.']},
+          hi: {reply: exam ? `अगली दर्ज परीक्षा: ${window}। परीक्षा के दिनों में भारी करियर कार्य न रखें।` : 'आगामी परीक्षा की तारीख दर्ज नहीं है। पहले परीक्षा की तारीखें जोड़ें।', next:'Adaptive GPS में परीक्षा की तारीखें देखें और योजना फिर से बनाएं।', steps: ['परीक्षा के दिन सुरक्षित रखें।','साप्ताहिक समय सीमा न बढ़ाएं।']},
+          te: {reply: exam ? `నమోదైన తదుపరి పరీక్ష: ${window}. పరీక్ష రోజుల్లో ఎక్కువ సమయం పట్టే కెరీర్ పనులను వాయిదా వేయండి.` : 'రాబోయే పరీక్ష తేదీలు నమోదు కాలేదు. ముందుగా తేదీలు జోడించండి.', next:'Adaptive GPS లో పరీక్ష తేదీలను పరిశీలించి ప్రణాళికను సవరించండి.', steps:['పరీక్ష రోజులను ఖాళీగా ఉంచండి.','వారపు సమయ పరిమితిని పెంచవద్దు.']},
+        }[language];
+        return {source:'deterministic_fallback' as const,reply:advice.reply,nextBestAction:advice.next,weeklyPlan:advice.steps,proposal:null};
+      }
+
+      // A rule-based career tool must not pretend to answer arbitrary technical questions.
+      const generalGuidance = /\b(?:weekly|this week|focus|next best|next step|recover|missed|overdue|progress|roadmap|schedule|study plan|career|skills?|budget|learn|learning)\b|करियर|कौशल|सप्ताह|योजना|కెరీర్|నైపుణ్య|వారం|ప్రణాళిక/i.test(safeMessage);
+      const technicalQuestion = /\b(?:explain|define|what is|what are|debug|write code|code example|how does)\b/i.test(safeMessage);
+      if (!generalGuidance || technicalQuestion) {
+        const advice = {
+          en: {reply:'Live AI is unavailable. The rule-based career guide cannot reliably answer this specific question. It can still help with your saved projects, study plans, exam dates, and skill gaps.',next:'Try a career-planning question, or use Skill DNA and its learning resources for technical study.'},
+          hi: {reply:'लाइव AI उपलब्ध नहीं है। नियम-आधारित करियर गाइड इस प्रश्न का विश्वसनीय उत्तर नहीं दे सकता।',next:'करियर योजना, परीक्षा या प्रोजेक्ट के बारे में पूछें।'},
+          te: {reply:'లైవ్ AI అందుబాటులో లేదు. ఈ ప్రశ్నకు నియమాల ఆధారిత గైడ్ నమ్మదగిన సమాధానం ఇవ్వలేదు.',next:'కెరీర్ ప్రణాళిక, పరీక్షలు లేదా ప్రాజెక్ట్ గురించి అడగండి.'},
+        }[language];
+        return {source:'deterministic_fallback' as const,reply:advice.reply,nextBestAction:advice.next,weeklyPlan:[],proposal:null};
+      }
+      if (constraints.isPlan && workspaceSummary.roadmapMissedCount === 0) {
+        return {source:'deterministic_fallback' as const, ...buildBoundedPlan(safeMessage, language, workspaceSummary.profile)};
+      }
+
       const replyByLang = {
         en: `Based on your current workspace (${workspaceSummary.skillCoveragePercent}% skill coverage, ${workspaceSummary.roadmapCompletedCount} completed tasks, ${workspaceSummary.roadmapMissedCount} missed), focus first on closing your highest-weight skill gap or activating Recovery Mode if tasks are overdue.`,
         hi: `आपके वर्तमान कार्यक्षेत्र (${workspaceSummary.skillCoveragePercent}% कौशल कवरेज, ${workspaceSummary.roadmapCompletedCount} पूर्ण कार्य) के आधार पर, पहले अपने मुख्य कौशल अंतर को पूरा करने या छूटे हुए कार्यों के लिए रिकवरी मोड अपनाने पर ध्यान दें।`,
