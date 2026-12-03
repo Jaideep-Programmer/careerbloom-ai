@@ -292,18 +292,19 @@ export function generateRoadmap(
   const gap = calculateSkillGap(profile, track.id);
 
   const totalDays = horizon === '7d' ? 7 : horizon === '30d' ? 30 : 90;
-  const weeklyCapacityMinutes = Math.max(120, Math.round(profile.weeklyHours * 60));
-  const dailyBudgetMinutes = Math.max(30, Math.round(weeklyCapacityMinutes / 6)); // 6 active study days/week
+  const weeklyCapacityMinutes = Math.max(0, Math.floor(profile.weeklyHours * 60));
+  const dailyBudgetMinutes = Math.ceil(weeklyCapacityMinutes / 6); // six active study days per seven-day block
 
   // Build ordered blueprint tasks from highest-priority skill gaps (or validated AI tasks)
   const rawTasks: Array<Omit<RoadmapTask, 'id' | 'dayOffset' | 'scheduledDate' | 'examAdjusted'>> = [];
 
-  if (aiSuggestedTasks && aiSuggestedTasks.length >= 3) {
-    aiSuggestedTasks.forEach((t, idx) => {
+  const useAiTasks = Boolean(aiSuggestedTasks && aiSuggestedTasks.length >= 3);
+  if (aiSuggestedTasks && useAiTasks) {
+    aiSuggestedTasks.slice(0, horizon === '7d' ? 5 : horizon === '30d' ? 10 : 15).forEach((t, idx) => {
       const matchedGap =
         gap.items.find((g) => g.requirement.name.toLowerCase().includes(t.skillName.toLowerCase().slice(0, 5))) ??
         gap.items[idx % gap.items.length];
-      const resource = matchedGap.filteredResources[0] ?? matchedGap.requirement.resources[0];
+      const resource = matchedGap.filteredResources[0];
       rawTasks.push({
         title: t.title,
         description: t.description,
@@ -326,7 +327,7 @@ export function generateRoadmap(
 
     for (let i = 0; i < targetTaskCount; i += 1) {
       const item = activeItems[i % activeItems.length];
-      const res = item.filteredResources[0] ?? item.requirement.resources[0];
+      const res = item.filteredResources[0];
       const stepPhase = Math.floor(i / activeItems.length) + 1;
       const prevTitle = i > 0 && stepPhase > 1 ? rawTasks[i - activeItems.length]?.title : undefined;
 
@@ -357,56 +358,36 @@ export function generateRoadmap(
     }
   }
 
-  // Schedule across calendar respecting weekly hours & exam periods
+  // Schedule monotonically; never wrap to an earlier date or exceed the
+  // capacity of a seven-day block starting at the requested start date.
   const scheduled: RoadmapTask[] = [];
-  let cursorDay = 0;
-  let examProtectedDays = 0;
   const usedMinutesPerDay = new Map<number, number>();
-
-  for (let d = 0; d < totalDays; d += 1) {
-    const dateIso = addDaysISO(startDateIso, d);
-    if (isDateInExamWindow(dateIso, profile.examPeriods)) {
-      examProtectedDays += 1;
-    }
-  }
-
-  for (let i = 0; i < rawTasks.length; i += 1) {
+  const usedMinutesPerWeek = new Map<number, number>();
+  const dates = Array.from({ length: totalDays }, (_, d) => addDaysISO(startDateIso, d));
+  const examDays = dates.map(date => isDateInExamWindow(date, profile.examPeriods));
+  const examProtectedDays = examDays.filter(Boolean).length;
+  let cursorDay = 0;
+  for (let i = 0; i < rawTasks.length && weeklyCapacityMinutes > 0; i += 1) {
     const task = rawTasks[i];
     let placed = false;
-    let guard = 0;
-
-    while (!placed && guard < totalDays + 30) {
-      const dayIdx = cursorDay % totalDays;
-      const dateIso = addDaysISO(startDateIso, dayIdx);
-      const inExam = isDateInExamWindow(dateIso, profile.examPeriods);
-      const dayCap = inExam ? Math.max(20, Math.round(dailyBudgetMinutes * 0.25)) : dailyBudgetMinutes;
-      const alreadyUsed = usedMinutesPerDay.get(dayIdx) ?? 0;
-
-      // During exam window, skip heavy tasks and push post-exam unless no other days exist
-      if (inExam && task.estimatedMinutes > dayCap && guard < totalDays) {
-        cursorDay += 1;
-        guard += 1;
-        continue;
-      }
-
-      if (alreadyUsed + task.estimatedMinutes <= dayCap || guard >= totalDays) {
-        const finalMinutes = inExam ? Math.min(task.estimatedMinutes, dayCap) : task.estimatedMinutes;
-        usedMinutesPerDay.set(dayIdx, alreadyUsed + finalMinutes);
-        scheduled.push({
-          ...task,
-          id: `task-${horizon}-${i + 1}`,
-          dayOffset: dayIdx,
-          scheduledDate: dateIso,
-          estimatedMinutes: finalMinutes,
-          examAdjusted: inExam,
-        });
-        placed = true;
-        cursorDay += horizon === '7d' ? 1 : horizon === '30d' ? 2 : 5;
-      } else {
-        cursorDay += 1;
-      }
-      guard += 1;
+    for (let d = cursorDay; d < totalDays; d += 1) {
+      if (examDays[d]) continue;
+      const week = Math.floor(d / 7);
+      const weekRemaining = weeklyCapacityMinutes - (usedMinutesPerWeek.get(week) ?? 0);
+      const dayRemaining = dailyBudgetMinutes - (usedMinutesPerDay.get(d) ?? 0);
+      if (task.estimatedMinutes <= 0 || task.estimatedMinutes > Math.min(weekRemaining, dayRemaining)) continue;
+      scheduled.push({
+        ...task, id: `task-${horizon}-${i + 1}`, dayOffset: d,
+        scheduledDate: dates[d], examAdjusted: examDays.slice(cursorDay, d).some(Boolean),
+      });
+      usedMinutesPerDay.set(d, (usedMinutesPerDay.get(d) ?? 0) + task.estimatedMinutes);
+      usedMinutesPerWeek.set(week, (usedMinutesPerWeek.get(week) ?? 0) + task.estimatedMinutes);
+      cursorDay = Math.min(totalDays, d + (horizon === '7d' ? 1 : horizon === '30d' ? 2 : 5));
+      placed = true;
+      break;
     }
+    // A later prerequisite-dependent task must not overtake an unscheduled one.
+    if (!placed) break;
   }
 
   scheduled.sort((a, b) => a.dayOffset - b.dayOffset);
@@ -415,7 +396,7 @@ export function generateRoadmap(
     horizon,
     careerId: track.id,
     generatedAt: new Date().toISOString(),
-    source: aiSuggestedTasks ? 'gemini_validated' : 'deterministic',
+    source: useAiTasks ? 'gemini_validated' : 'deterministic',
     tasks: scheduled,
     weeklyCapacityMinutes,
     examProtectedDays,
@@ -490,13 +471,12 @@ export function applyRecoveryPlan(
 
   if (missed.length === 0) return roadmap;
 
-  // Realistic cap: compress missed tasks to 70% duration, keep top priority ones, cap at 1.2x daily budget
+  // Compress every missed task to a focused session without dropping the backlog.
   const dailyBudget = Math.max(30, Math.round((weeklyHours * 60) / 6));
-  const recoveryCap = Math.round(dailyBudget * 1.15);
+  const recoveryCap = dailyBudget;
 
   const recoveredMissed = missed
     .sort((a, b) => (b.isMilestone ? 1 : 0) - (a.isMilestone ? 1 : 0))
-    .slice(0, Math.max(2, Math.ceil(missed.length * 0.75)))
     .map((task, idx) => ({
       ...task,
       dayOffset: idx * 2,
@@ -567,7 +547,7 @@ export function computePrioritizedActions(
       whyExplanation: {
         profileFactors: [`Available capacity: ${profile.weeklyHours} hrs/week`],
         skillGapFactors: [`${missedCount} uncompleted roadmap milestones`],
-        constraintFactors: ['Prevents burnout by capping catch-up load at 1.15x daily budget'],
+        constraintFactors: ['Limits each recovery session to the daily study budget'],
         assumptions: ['Completed tasks remain permanently saved.'],
       },
     });
