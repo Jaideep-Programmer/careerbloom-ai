@@ -109,6 +109,25 @@ describe('CareerBloom AI Authentication Providers, OAuth Error Handling & Secure
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('traps keyboard focus in authentication and restores it on Escape', async () => {
+    render(<App />);
+    const trigger = screen.getByRole('button', { name: /Sign in or create account/i });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog');
+    const first = screen.getByRole('button', { name: /Close authentication modal/i });
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    const last = document.activeElement;
+    expect(dialog).toContainElement(last as HTMLElement);
+    expect(last).not.toBe(first);
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
   it('never displays email/password errors for GitHub auth/invalid-credential and sanitizes error details', async () => {
     mockSignInWithPopup.mockRejectedValueOnce({
       code: 'auth/invalid-credential',
