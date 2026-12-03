@@ -6,10 +6,11 @@ export interface RateLimitOptions {
 }
 
 export function createRateLimiter(options?: Partial<RateLimitOptions>) {
-  const windowMs =
-    options?.windowMs ?? Number(process.env.RATE_LIMIT_WINDOW_MS || 60_000);
-  const maxRequests =
-    options?.maxRequests ?? Number(process.env.RATE_LIMIT_MAX || 30);
+  const positiveInteger = (value: number, fallback: number, max: number) =>
+    Number.isSafeInteger(value) && value > 0 && value <= max ? value : fallback;
+  const windowMs = positiveInteger(options?.windowMs ?? Number(process.env.RATE_LIMIT_WINDOW_MS || 60_000), 60_000, 86_400_000);
+  const maxRequests = positiveInteger(options?.maxRequests ?? Number(process.env.RATE_LIMIT_MAX || 30), 30, 1000);
+  const maxTrackedClients = 10_000;
 
   const hits = new Map<string, number[]>();
 
@@ -32,6 +33,13 @@ export function createRateLimiter(options?: Partial<RateLimitOptions>) {
     const now = Date.now();
     const cutoff = now - windowMs;
 
+    // Preserve active limits instead of evicting clients who could then bypass them.
+    if (!hits.has(clientIp) && hits.size >= maxTrackedClients) {
+      const retryAfterSeconds = Math.max(1, Math.ceil(windowMs / 1000));
+      res.setHeader('Retry-After', String(retryAfterSeconds));
+      res.status(429).json({ error: 'Server request capacity reached. Please retry later.', retryAfterSeconds });
+      return;
+    }
     const existing = (hits.get(clientIp) ?? []).filter((ts) => ts > cutoff);
     if (existing.length >= maxRequests) {
       const oldest = existing[0] ?? now;
