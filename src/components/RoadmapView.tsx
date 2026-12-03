@@ -270,6 +270,12 @@ export function RoadmapView() {
       {/* Main Grid: Task Timeline + Exam-Aware Planner */}
       <div className="grid lg:grid-cols-12 gap-8">
         <div className="lg:col-span-8 space-y-4">
+          {currentRoadmap.tasks.length === 0 && (
+            <div role="status" className="p-5 rounded-xl border border-[var(--cb-border)] space-y-2">
+              <p className="font-semibold">No study sessions fit this planning window.</p>
+              <p className="text-sm text-[#526257] dark:text-[#B8B09C]">Your time limit and protected exam dates have been respected. Choose a longer horizon or review your available hours before rebuilding.</p>
+            </div>
+          )}
           {currentRoadmap.tasks.map((task) => {
             const isEditing = editingId === task.id;
             return (
