@@ -28,7 +28,7 @@ export function AgentView() {
 
   const sendMessage = async (promptText: string) => {
     const trimmed = promptText.trim();
-    if (!trimmed) return;
+    if (!trimmed || sending) return;
 
     const userMsg: AgentMessage = {
       id: `msg-u-${Date.now()}`,
@@ -83,6 +83,15 @@ export function AgentView() {
           roadmapCompletedCount: completedCount,
           roadmapMissedCount: missedCount,
           savedProjectsCount: state.projects.filter((p) => p.saved).length,
+          projectCandidates: state.projects.filter((p) => p.saved).flatMap((p) => {
+            const next = p.milestones.find((m) => !m.completed);
+            if (!next || !p.title.trim() || !next.title.trim()) return [];
+            const impact = skillGap.items.reduce((sum, item) =>
+              sum + (p.skillsTargeted.includes(item.requirement.skillId)
+                ? Math.max(0, item.weightedPointsMax - item.weightedPointsEarned) : 0), 0);
+            return [{ projectTitle: p.title.slice(0, 140), milestoneTitle: next.title.slice(0, 200),
+              impact: Math.min(1000, impact), minBudgetInr: Math.min(500000, Math.max(0, p.minBudgetInr)) }];
+          }).sort((a, b) => b.impact - a.impact).slice(0, 20),
           activeApplicationsCount: state.applications.length,
           upcomingDeadlines: state.profile.examPeriods.map((e) => `${e.title}: ${e.startDate}`),
           recentHistory: state.agentMessages.slice(-6).map((m) => ({
@@ -148,6 +157,7 @@ export function AgentView() {
               key={code}
               type="button"
               onClick={() => setLanguage(code)}
+              aria-pressed={lang === code}
               className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                 lang === code
                   ? 'bg-[#2F6B4F] text-[#FFFDF6] dark:bg-[#D4AF37] dark:text-[#0F0F0F]'
@@ -204,7 +214,7 @@ export function AgentView() {
       </div>
 
       {/* Conversation History */}
-      <div className="space-y-4">
+      <div className="space-y-4" role="log" aria-label="Career Agent conversation" aria-live="polite" aria-relevant="additions">
         {state.agentMessages.length === 0 ? (
           <div className="p-6 rounded-xl bg-[#F7F2E7] dark:bg-[#1B1B1B] border border-[var(--cb-border)] text-sm text-[#526257] dark:text-[#B8B09C]">
             {copy.agentGreeting}
@@ -311,6 +321,7 @@ export function AgentView() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder={copy.askPlaceholder}
+          maxLength={2000}
           aria-label="Message to Personal AI Career Agent"
           className="flex-1 px-4 py-3 rounded-lg border border-[var(--cb-border)] bg-[#F7F2E7] dark:bg-[#1B1B1B] text-sm"
         />
