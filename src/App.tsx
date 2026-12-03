@@ -279,6 +279,7 @@ function WorkspaceShell() {
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             aria-label="Toggle workspace navigation"
+            aria-controls={mobileMenuOpen ? "mobile-workspace-navigation" : undefined}
             aria-expanded={mobileMenuOpen}
             className="p-2.5 rounded-lg border border-[var(--cb-border)] bg-[#FFFDF6] dark:bg-[#262626] cursor-pointer"
           >
@@ -289,7 +290,7 @@ function WorkspaceShell() {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-b border-[var(--cb-border)] bg-[#F7F2E7] dark:bg-[#1B1B1B] px-4 py-4 space-y-3">
+        <div id="mobile-workspace-navigation" className="lg:hidden border-b border-[var(--cb-border)] bg-[#F7F2E7] dark:bg-[#1B1B1B] px-4 py-4 space-y-3">
           <nav aria-label="Mobile workspace navigation" className="grid grid-cols-2 gap-2">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -299,6 +300,7 @@ function WorkspaceShell() {
                   key={item.id}
                   type="button"
                   onClick={() => handleSelectNav(item.id)}
+                  aria-current={active ? 'page' : undefined}
                   className={`flex items-center gap-2 px-3 py-2.5 rounded-lg text-xs font-semibold text-left cursor-pointer ${
                     active
                       ? 'bg-[#2F6B4F] text-[#FFFDF6] dark:bg-[#D4AF37] dark:text-[#0F0F0F]'
@@ -371,7 +373,7 @@ function WorkspaceShell() {
           </div>
         </div>
 
-        <main id="main-content" className="flex-1 min-w-0">
+        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 scroll-mt-20">
           <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8">
             <CloudSyncBanner />
             <Suspense fallback={<ModuleSkeleton />}>
