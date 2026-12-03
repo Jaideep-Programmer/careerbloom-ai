@@ -12,3 +12,25 @@ test('weekly cap is not exceeded',()=>{const c=extractPlanConstraints('7-day roa
 test('explicit daily and weekly limits both apply',()=>{const c=extractPlanConstraints('7-day roadmap: 2 hours a day but 3 hours per week',profile);assert.ok(c.dailyMinutes*7<=180);});
 test('saved defaults remain unchanged',()=>{buildBoundedPlan('7-day roadmap, half hour daily','en',profile);assert.equal(profile.weeklyHours,12);});
 test('unsupported large horizon is bounded',()=>{assert.equal(extractPlanConstraints('999-day roadmap, 99 hours daily',profile).days,14);});
+
+test('explicit data analytics goal overrides saved full-stack career',()=>{
+ const plan=buildBoundedPlan('7-day roadmap for a data analyst, 30 minutes daily, zero budget','en',profile);
+ assert.match(plan.weeklyPlan.join(' '),/CSV/);assert.match(plan.weeklyPlan.join(' '),/SQL queries/);
+ assert.ok(plan.weeklyPlan.every(x=>x.includes('(30 min)')));assert.doesNotMatch(plan.weeklyPlan.join(' '),/Express/);
+});
+test('saved cybersecurity and applied AI goals produce distinct safe exercises',()=>{
+ const cyber=buildBoundedPlan('7-day roadmap','en',{...profile,selectedCareerId:'cybersecurity-cloud'});
+ assert.match(cyber.weeklyPlan.join(' '),/Linux permissions/);assert.match(cyber.weeklyPlan.join(' '),/authorized practice scope/);
+ const ai=buildBoundedPlan('7-day roadmap','en',{...profile,selectedCareerId:'applied-ai-engineer'});
+ assert.match(ai.weeklyPlan.join(' '),/training and test sets/);assert.match(ai.weeklyPlan.join(' '),/data leakage/);
+});
+test('foundation and UX plans match their selected career',()=>{
+ const school=buildBoundedPlan('7-day roadmap','en',{...profile,selectedCareerId:'stem-cs-foundation-track'});
+ assert.match(school.weeklyPlan.join(' '),/education paths/);
+ const ux=buildBoundedPlan('7-day roadmap for UX design','en',profile);
+ assert.match(ux.weeklyPlan.join(' '),/keyboard navigation/);
+});
+test('zero available study time does not assign impossible tasks',()=>{
+ const plan=buildBoundedPlan('7-day roadmap, 0 minutes daily','en',profile);
+ assert.equal(plan.weeklyPlan.length,0);assert.match(plan.nextBestAction,/No study time/);
+});
