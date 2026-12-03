@@ -8,6 +8,8 @@ export const CANDIDATE_MODELS = [
 ];
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_RETRIES = 0;
+const PRECONDITION_COOLDOWN_MS = 60_000;
+let blockedUntil = 0;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 80;
 
@@ -32,6 +34,7 @@ export function getGeminiClient(): GoogleGenAI | null {
   }
   if (!cachedClient || cachedKey !== apiKey) {
     responseCache.clear();
+    blockedUntil = 0;
     cachedKey = apiKey;
     cachedClient = new GoogleGenAI({
       apiKey,
@@ -91,6 +94,21 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+export function isGeminiPreconditionError(err: unknown): boolean {
+  return /\bFAILED_PRECONDITION\b/i.test(err instanceof Error ? err.message : String(err));
+}
+
+function enforceCooldown(): void {
+  if (Date.now() < blockedUntil) throw new Error('GEMINI_PRECONDITION_COOLDOWN');
+}
+
+function stopOnPrecondition(err: unknown): void {
+  if (isGeminiPreconditionError(err)) {
+    blockedUntil = Date.now() + PRECONDITION_COOLDOWN_MS;
+    throw err;
+  }
+}
+
 function isFatalAuthError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   return (
@@ -129,6 +147,7 @@ export async function generateStructuredJson<T>(options: {
   }
 
   const execute = async (): Promise<{ data: T; model: string }> => {
+    enforceCooldown();
     let lastError: unknown;
     for (const model of CANDIDATE_MODELS) {
       for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
@@ -156,6 +175,7 @@ export async function generateStructuredJson<T>(options: {
           return { data: validated, model };
         } catch (err) {
           lastError = err;
+          stopOnPrecondition(err);
 console.warn('Gemini diagnostic:', model,
   err instanceof Error ? err.name : 'UnknownError',
   (err as {status?: number})?.status,
@@ -216,6 +236,7 @@ export async function generateWithGoogleSearch(options: {
   }
 
   const execute = async (): Promise<{ text: string; chunks: GroundedSearchChunk[] }> => {
+    enforceCooldown();
     let lastError: unknown;
     for (const model of CANDIDATE_MODELS) {
       for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
@@ -253,6 +274,7 @@ export async function generateWithGoogleSearch(options: {
           return result;
         } catch (err) {
           lastError = err;
+          stopOnPrecondition(err);
           if (isFatalAuthError(err)) throw err;
           const msg = err instanceof Error ? err.message : String(err);
           const isQuotaOrNotFound = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('404') || msg.includes('NOT_FOUND');
@@ -274,6 +296,7 @@ export async function generateWithGoogleSearch(options: {
 /** Return only a category; never expose upstream response bodies or credentials. */
 export function classifyGeminiError(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err);
+  if (/FAILED_PRECONDITION|GEMINI_PRECONDITION_COOLDOWN/i.test(message)) return 'provider_precondition';
   if (/GEMINI_NOT_CONFIGURED/.test(message)) return 'missing_server_key';
   if (/401|403|API_KEY_INVALID|PERMISSION_DENIED|UNAUTHENTICATED/i.test(message)) return 'authentication_or_permission';
   if (/429|RESOURCE_EXHAUSTED/i.test(message)) return 'quota_or_rate_limit';
