@@ -1,0 +1,329 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn() &&
+        request.auth.uid == userId &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && lang in ['en', 'hi', 'te'];
+    }
+
+    function isValidTheme(theme) {
+      return theme is string && theme in ['light', 'dark'];
+    }
+
+    function isValidActiveModule(mod) {
+      return mod is string && mod in [
+        'landing',
+        'dashboard',
+        'discover',
+        'roadmap',
+        'skills',
+        'projects',
+        'opportunities',
+        'resume',
+        'readiness',
+        'twin',
+        'agent'
+      ];
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list &&
+        arr.size() <= maxLen &&
+        (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 200));
+    }
+
+    function isValidMapList(arr, maxLen) {
+      return arr is list &&
+        arr.size() <= maxLen &&
+        (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'preferredLanguage',
+          'theme',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'photoURL',
+          'preferredLanguage',
+          'theme',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == userId && data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        (!('photoURL' in data) || data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 512)) &&
+        isValidLanguage(data.preferredLanguage) &&
+        isValidTheme(data.theme) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateAccount(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'emailVerified',
+          'providerIds',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'email',
+          'emailVerified',
+          'providerIds',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == userId && data.uid == request.auth.uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.emailVerified is bool &&
+        data.providerIds is list && data.providerIds.size() >= 1 && data.providerIds.size() <= 6 &&
+        data.providerIds[0] is string && data.providerIds[0].size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProfileMap(profile) {
+      return profile is map &&
+        profile.keys().hasAll([
+          'id',
+          'name',
+          'stage',
+          'branch',
+          'interests',
+          'interestScores',
+          'strengths',
+          'skills',
+          'preferredLanguage',
+          'careerGoals',
+          'selectedCareerId',
+          'weeklyHours',
+          'budgetInr',
+          'zeroBudgetMode',
+          'constraints',
+          'examPeriods',
+          'onboardingCompleted',
+          'updatedAt'
+        ]) &&
+        profile.keys().hasOnly([
+          'id',
+          'name',
+          'stage',
+          'branch',
+          'interests',
+          'interestScores',
+          'strengths',
+          'skills',
+          'preferredLanguage',
+          'careerGoals',
+          'selectedCareerId',
+          'weeklyHours',
+          'budgetInr',
+          'zeroBudgetMode',
+          'constraints',
+          'examPeriods',
+          'onboardingCompleted',
+          'updatedAt'
+        ]) &&
+        profile.id is string && profile.id.size() >= 1 && profile.id.size() <= 128 &&
+        profile.name is string && profile.name.size() >= 1 && profile.name.size() <= 100 &&
+        profile.stage is string && profile.stage in ['class10', 'intermediate', 'undergraduate', 'final_year'] &&
+        profile.branch is string && profile.branch.size() <= 120 &&
+        isValidStringList(profile.interests, 20) &&
+        profile.interestScores is map &&
+        isValidStringList(profile.strengths, 20) &&
+        isValidMapList(profile.skills, 60) &&
+        isValidLanguage(profile.preferredLanguage) &&
+        isValidStringList(profile.careerGoals, 10) &&
+        (profile.selectedCareerId == null || (profile.selectedCareerId is string && profile.selectedCareerId.size() <= 64)) &&
+        profile.weeklyHours is number && profile.weeklyHours >= 1 && profile.weeklyHours <= 60 &&
+        profile.budgetInr is number && profile.budgetInr >= 0 && profile.budgetInr <= 500000 &&
+        profile.zeroBudgetMode is bool &&
+        isValidStringList(profile.constraints, 15) &&
+        isValidMapList(profile.examPeriods, 10) &&
+        profile.onboardingCompleted is bool &&
+        profile.updatedAt is string && profile.updatedAt.size() <= 64;
+    }
+
+    function isValidRoadmapsMap(roadmaps) {
+      return roadmaps is map &&
+        roadmaps.keys().hasAll(['7d', '30d', '90d']) &&
+        roadmaps.keys().hasOnly(['7d', '30d', '90d']) &&
+        (roadmaps['7d'] == null || roadmaps['7d'] is map) &&
+        (roadmaps['30d'] == null || roadmaps['30d'] is map) &&
+        (roadmaps['90d'] == null || roadmaps['90d'] is map);
+    }
+
+    function isValidWorkspace(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'profile',
+          'roadmaps',
+          'projects',
+          'opportunities',
+          'applications',
+          'interviews',
+          'agentMessages',
+          'theme',
+          'activeModule',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'profile',
+          'roadmaps',
+          'projects',
+          'opportunities',
+          'applications',
+          'interviews',
+          'agentMessages',
+          'theme',
+          'activeModule',
+          'activePersonaId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == userId && data.uid == request.auth.uid &&
+        isValidProfileMap(data.profile) &&
+        isValidRoadmapsMap(data.roadmaps) &&
+        isValidMapList(data.projects, 40) &&
+        isValidMapList(data.opportunities, 60) &&
+        isValidMapList(data.applications, 60) &&
+        isValidMapList(data.interviews, 25) &&
+        isValidMapList(data.agentMessages, 40) &&
+        isValidTheme(data.theme) &&
+        isValidActiveModule(data.activeModule) &&
+        (!('activePersonaId' in data) || data.activePersonaId == null || (data.activePersonaId is string && data.activePersonaId.size() <= 64)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 3. User Profile Collection (Owner-scoped display metadata, no email PII)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId) &&
+        isVerifiedOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isVerifiedOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['preferredLanguage', 'theme', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'preferredLanguage', 'theme', 'updatedAt'])
+        );
+
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+
+      // 4. Split PII Subcollection (Email & Auth Provider Info)
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'account' &&
+          isVerifiedOwner(userId) &&
+          get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+        allow list: if false;
+
+        allow create: if isValidId(userId) && isValidId(docId) && docId == 'account' &&
+          isVerifiedOwner(userId) &&
+          isValidPrivateAccount(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId) && isValidId(docId) && docId == 'account' &&
+          isVerifiedOwner(userId) &&
+          isValidPrivateAccount(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'emailVerified', 'providerIds', 'updatedAt']) &&
+          get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+
+        allow delete: if isValidId(userId) && isValidId(docId) && docId == 'account' &&
+          isVerifiedOwner(userId);
+      }
+
+      // 5. CareerOS Workspace Subcollection (No raw resumes allowed)
+      match /workspaces/{workspaceId} {
+        allow get: if isValidId(userId) && isValidId(workspaceId) && workspaceId == 'primary' &&
+          isVerifiedOwner(userId) &&
+          get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+        allow list: if false;
+
+        allow create: if isValidId(userId) && isValidId(workspaceId) && workspaceId == 'primary' &&
+          isVerifiedOwner(userId) &&
+          isValidWorkspace(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId) && isValidId(workspaceId) && workspaceId == 'primary' &&
+          isVerifiedOwner(userId) &&
+          isValidWorkspace(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'profile',
+            'roadmaps',
+            'projects',
+            'opportunities',
+            'applications',
+            'interviews',
+            'agentMessages',
+            'theme',
+            'activeModule',
+            'activePersonaId',
+            'updatedAt'
+          ]) &&
+          get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+
+        allow delete: if isValidId(userId) && isValidId(workspaceId) && workspaceId == 'primary' &&
+          isVerifiedOwner(userId);
+      }
+    }
+  }
+}

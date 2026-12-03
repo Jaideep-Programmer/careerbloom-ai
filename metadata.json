@@ -1,0 +1,6 @@
+{
+  "name": "CareerBloom AI",
+  "description": "Discover your potential. Engineer your future. An AI-powered Career Operating System transforming career confusion into personalized, continuous career guidance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

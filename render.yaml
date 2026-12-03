@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: careerbloom-ai
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3-flash-preview
+      - key: VITE_ENABLE_GITHUB_AUTH
+        value: "true"
+      - key: VITE_ENABLE_LINKEDIN_OIDC
+        value: "false"

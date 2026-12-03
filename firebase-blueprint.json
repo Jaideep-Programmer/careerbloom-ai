@@ -1,0 +1,202 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Display profile and UI preferences for an authenticated CareerBloom AI student (non-PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Student display name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile photo HTTPS URL.",
+          "maxLength": 512
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "description": "Preferred UI and Career Agent language.",
+          "enum": ["en", "hi", "te"]
+        },
+        "theme": {
+          "type": "string",
+          "description": "Persisted color theme preference.",
+          "enum": ["light", "dark"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "preferredLanguage", "theme", "createdAt", "updatedAt"]
+    },
+    "UserPrivateAccount": {
+      "title": "UserPrivateAccount",
+      "description": "Isolated PII and authentication provider metadata accessible strictly by the account owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching parent user document.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "maxLength": 254
+        },
+        "emailVerified": {
+          "type": "boolean",
+          "description": "Whether the Firebase Auth email has been verified."
+        },
+        "providerIds": {
+          "type": "array",
+          "description": "Linked sign-in provider identifiers (bounded list)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": ["uid", "email", "emailVerified", "providerIds", "createdAt", "updatedAt"]
+    },
+    "CareerWorkspace": {
+      "title": "CareerWorkspace",
+      "description": "Synchronized CareerOS student workspace state excluding raw resumes and sensitive uploaded files.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profile": {
+          "type": "object",
+          "description": "Structured career profile, skills, exam windows, and selected career goal."
+        },
+        "roadmaps": {
+          "type": "object",
+          "description": "Adaptive 7-day, 30-day, and 90-day roadmaps with task completion state."
+        },
+        "projects": {
+          "type": "array",
+          "description": "Saved project blueprints, milestones, and public repository links."
+        },
+        "opportunities": {
+          "type": "array",
+          "description": "Bookmarked and tracked student opportunities."
+        },
+        "applications": {
+          "type": "array",
+          "description": "Application pipeline tracker records."
+        },
+        "interviews": {
+          "type": "array",
+          "description": "Mock interview round summaries."
+        },
+        "agentMessages": {
+          "type": "array",
+          "description": "Personal AI Career Agent memory and plan change proposals."
+        },
+        "theme": {
+          "type": "string",
+          "description": "Persisted theme mode.",
+          "enum": ["light", "dark"]
+        },
+        "activeModule": {
+          "type": "string",
+          "description": "Last active workspace view.",
+          "enum": [
+            "landing",
+            "dashboard",
+            "discover",
+            "roadmap",
+            "skills",
+            "projects",
+            "opportunities",
+            "resume",
+            "readiness",
+            "twin",
+            "agent"
+          ]
+        },
+        "activePersonaId": {
+          "type": "string",
+          "description": "Optional active sample persona identifier.",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "profile",
+        "roadmaps",
+        "projects",
+        "opportunities",
+        "applications",
+        "interviews",
+        "agentMessages",
+        "theme",
+        "activeModule",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-scoped display profile and UI language/theme settings."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserPrivateAccount"
+      },
+      "description": "Split PII subcollection (account email and provider metadata), strictly readable and writable only by the verified owner."
+    },
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": {
+        "$ref": "#/entities/CareerWorkspace"
+      },
+      "description": "Owner-scoped synchronized CareerOS workspace excluding raw resume documents."
+    }
+  }
+}
