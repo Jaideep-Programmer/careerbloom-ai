@@ -103,6 +103,38 @@ describe('CareerBloom AI Deterministic Engine', () => {
     }
   });
 
+  it('never exceeds weekly capacity, wraps dates, or schedules on protected days', () => {
+    const start = '2026-12-01';
+    const profile = {...SAMPLE_PERSONAS[1].profile, weeklyHours: 1, zeroBudgetMode: true,
+      examPeriods: [{id:'exam',title:'Exams',startDate:'2026-12-03',endDate:'2026-12-05'}]};
+    for (const horizon of ['7d','30d','90d'] as const) {
+      const roadmap = generateRoadmap(profile,horizon,start);
+      const weeks = new Map<number,number>();
+      for (const task of roadmap.tasks) {
+        expect(task.estimatedMinutes).toBeGreaterThan(0);
+        expect(task.estimatedMinutes).toBeLessThanOrEqual(10);
+        expect(task.isFree).toBe(true);
+        expect(task.scheduledDate < '2026-12-02' || task.scheduledDate > '2026-12-05').toBe(true);
+        const w = Math.floor(task.dayOffset/7);
+        weeks.set(w,(weeks.get(w) ?? 0)+task.estimatedMinutes);
+      }
+      expect([...weeks.values()].every(v=>v<=60)).toBe(true);
+      expect(roadmap.tasks.map(t=>t.dayOffset)).toEqual(roadmap.tasks.map(t=>t.dayOffset).sort((a,b)=>a-b));
+    }
+    expect(generateRoadmap({...profile, weeklyHours:0},'7d',start).tasks).toEqual([]);
+    const blocked = generateRoadmap({...profile,examPeriods:[{id:'all',title:'Exams',startDate:start,endDate:'2026-12-07'}]},'7d',start);
+    expect(blocked.tasks).toEqual([]);
+    expect(blocked.examProtectedDays).toBe(7);
+  });
+
+  it('retains all missed tasks and completed evidence during recovery', () => {
+    const roadmap = generateRoadmap(SAMPLE_PERSONAS[2].profile,'30d','2027-01-01');
+    roadmap.tasks.forEach((task,index)=> {task.status=index===0?'completed':'missed';});
+    const recovered = applyRecoveryPlan(roadmap,18,'2027-01-02');
+    expect(recovered.tasks.map(t=>t.id).sort()).toEqual(roadmap.tasks.map(t=>t.id).sort());
+    expect(recovered.tasks.find(t=>t.status==='completed')).toEqual(roadmap.tasks[0]);
+  });
+
   it('applies exam-aware rescheduling while retaining completed tasks', () => {
     const profile = SAMPLE_PERSONAS[1].profile;
     const roadmap = generateRoadmap(profile, '30d', '2026-12-08');
