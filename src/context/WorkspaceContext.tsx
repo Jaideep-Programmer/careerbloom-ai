@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { CAREER_TRACKS } from '../shared/catalog.ts';
+import { CAREER_TRACKS, SAMPLE_PERSONAS } from '../shared/catalog.ts';
+import { samplePersonaBlockReason } from '../utils/samplePersonaGuard.ts';
 import {
   applyExamAwareReschedule,
   applyRecoveryPlan,
@@ -67,6 +68,7 @@ interface WorkspaceContextValue {
   setActiveModule: (mod: CareerWorkspaceState['activeModule']) => void;
   setLanguage: (lang: SupportedLanguage) => void;
   loadPersona: (personaId: string) => void;
+  samplePersonaBlocked: string | null;
   updateProfile: (patch: Partial<StudentProfile>, regenerateRoadmaps?: boolean) => void;
   selectCareer: (careerId: string) => void;
   setRoadmap: (horizon: RoadmapHorizon, roadmap: CareerRoadmap) => void;
@@ -366,9 +368,21 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const samplePersonaSession = { authReady, signedIn: Boolean(firebaseUser) };
+  const samplePersonaBlocked = samplePersonaBlockReason(state, samplePersonaSession);
+
   const loadPersona = (personaId: string) => {
+    if (samplePersonaBlocked) {
+      announce(samplePersonaBlocked);
+      return;
+    }
+    if (!SAMPLE_PERSONAS.some(({ id }) => id === personaId)) {
+      announce('This sample profile is not available.');
+      return;
+    }
     const next = createWorkspaceFromPersona(personaId);
-    setState(next);
+    next.profile.preferredLanguage = state.profile.preferredLanguage;
+    setState((current) => samplePersonaBlockReason(current, samplePersonaSession) ? current : next);
     announce(`Loaded sample profile: ${next.profile.name}`);
   };
 
@@ -864,6 +878,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         setActiveModule,
         setLanguage,
         loadPersona,
+        samplePersonaBlocked,
         updateProfile,
         selectCareer,
         setRoadmap,

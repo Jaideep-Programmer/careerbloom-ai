@@ -28,6 +28,7 @@ import { GithubAuthProvider, GoogleAuthProvider } from 'firebase/auth';
 import App from '../App.tsx';
 import { AuthProvider, mapFirebaseAuthError, useAuth } from '../context/AuthContext.tsx';
 import { WorkspaceProvider, useWorkspace } from '../context/WorkspaceContext.tsx';
+import { createInitialWorkspaceState, saveWorkspaceState } from '../utils/storage.ts';
 import {
   AUTH_PROVIDER_STATUS,
   githubProvider,
@@ -36,14 +37,11 @@ import {
 
 function IsolationProbe() {
   const { logout } = useAuth();
-  const { state, loadPersona } = useWorkspace();
+  const { state } = useWorkspace();
 
   return (
     <div>
       <span data-testid="profile-name">{state.profile.name}</span>
-      <button type="button" onClick={() => loadPersona('persona-cse')}>
-        Load Private Persona
-      </button>
       <button
         type="button"
         onClick={() => {
@@ -183,6 +181,9 @@ describe('CareerBloom AI Authentication Providers, OAuth Error Handling & Secure
   });
 
   it('clears private workspace data and localStorage completely on logout', async () => {
+    const workspace = createInitialWorkspaceState();
+    workspace.profile.name = 'Test Private Student';
+    saveWorkspaceState(workspace);
     render(
       <AuthProvider>
         <WorkspaceProvider>
@@ -191,9 +192,8 @@ describe('CareerBloom AI Authentication Providers, OAuth Error Handling & Secure
       </AuthProvider>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Load Private Persona/i }));
-    expect(screen.getByTestId('profile-name')).toHaveTextContent('Divya Reddy');
-    expect(window.localStorage.getItem('careerbloom_workspace_v1')).toContain('Divya Reddy');
+    expect(screen.getByTestId('profile-name')).toHaveTextContent('Test Private Student');
+    expect(window.localStorage.getItem('careerbloom_workspace_v1')).toContain('Test Private Student');
 
     fireEvent.click(screen.getByRole('button', { name: /Trigger Logout/i }));
     await screen.findByText('Guest Learner');
@@ -201,6 +201,6 @@ describe('CareerBloom AI Authentication Providers, OAuth Error Handling & Secure
     expect(mockSignOut).toHaveBeenCalled();
     expect(screen.getByTestId('profile-name')).toHaveTextContent('Guest Learner');
     const afterLogoutStorage = window.localStorage.getItem('careerbloom_workspace_v1') || '';
-    expect(afterLogoutStorage).not.toContain('Divya Reddy');
+    expect(afterLogoutStorage).not.toContain('Test Private Student');
   });
 });

@@ -27,6 +27,7 @@ export function DashboardView() {
     prioritizedActions,
     setActiveModule,
     loadPersona,
+    samplePersonaBlocked,
     resetAllData,
     announce,
   } = useWorkspace();
@@ -131,6 +132,8 @@ export function DashboardView() {
         <div className="flex flex-wrap items-center gap-3">
           <select
             aria-label="Load sample student persona"
+            aria-describedby={samplePersonaBlocked ? 'dashboard-sample-note' : undefined}
+            disabled={Boolean(samplePersonaBlocked)}
             value={state.activePersonaId ?? ''}
             onChange={(e) => {
               if (e.target.value) loadPersona(e.target.value);
@@ -146,6 +149,11 @@ export function DashboardView() {
               </option>
             ))}
           </select>
+          {samplePersonaBlocked && (
+            <p id="dashboard-sample-note" className="w-full text-xs text-[#526257] dark:text-[#B8B09C]">
+              {samplePersonaBlocked}
+            </p>
+          )}
 
           <button
             type="button"

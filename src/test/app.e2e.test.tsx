@@ -28,7 +28,9 @@ describe('CareerBloom AI End-to-End Student Journey & Accessibility', () => {
     expect(window.localStorage.getItem('careerbloom_theme_v1')).toBe('dark');
 
     // 3. Load Divya's B.Tech CSE persona in one click
-    fireEvent.click(screen.getByRole('button', { name: /Load Divya’s Workspace/i }));
+    const sampleButton = screen.getByRole('button', { name: /Load Divya’s Workspace/i });
+    await waitFor(() => expect(sampleButton).toBeEnabled());
+    fireEvent.click(sampleButton);
     expect(await screen.findByRole('heading', { name: /Welcome back, Divya Reddy/i })).toBeInTheDocument();
 
     // 4. Test collapsible desktop sidebar toggle & persistence
@@ -157,7 +159,9 @@ describe('CareerBloom AI End-to-End Student Journey & Accessibility', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /Load Divya’s Workspace/i }));
+    const sampleButton = screen.getByRole('button', { name: /Load Divya’s Workspace/i });
+    await waitFor(() => expect(sampleButton).toBeEnabled());
+    fireEvent.click(sampleButton);
     await screen.findByRole('heading', { name: /Welcome back, Divya Reddy/i });
 
     // Opportunity Radar -> Mark Applied -> verify synced into Job Readiness Application Tracker

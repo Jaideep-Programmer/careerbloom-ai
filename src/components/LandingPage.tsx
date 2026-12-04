@@ -18,7 +18,7 @@ import { AccountMenu } from './AccountMenu.tsx';
 import { ResilientImage } from './Charts.tsx';
 
 export function LandingPage() {
-  const { setActiveModule, loadPersona, theme, toggleTheme, state } = useWorkspace();
+  const { setActiveModule, loadPersona, samplePersonaBlocked, theme, toggleTheme, state } = useWorkspace();
 
   return (
     <div className="min-h-screen bg-[#FFFDF6] dark:bg-[#0F0F0F] text-[#1F2A22] dark:text-[#F8F5EE]">
@@ -190,6 +190,11 @@ export function LandingPage() {
               </p>
             </div>
 
+            {samplePersonaBlocked && (
+              <p id="landing-sample-note" className="text-sm text-[#526257] dark:text-[#B8B09C]">
+                {samplePersonaBlocked}
+              </p>
+            )}
             <div className="grid md:grid-cols-3 gap-6">
               {SAMPLE_PERSONAS.map((persona, idx) => (
                 <div
@@ -208,7 +213,9 @@ export function LandingPage() {
                   <button
                     type="button"
                     onClick={() => loadPersona(persona.id)}
-                    className="w-full py-2.5 px-4 rounded-lg bg-[#E7F1E8] hover:bg-[#d7e8da] text-[#1F2A22] dark:bg-[#262626] dark:hover:bg-[#323232] dark:text-[#F8F5EE] text-sm font-semibold transition-colors cursor-pointer"
+                    disabled={Boolean(samplePersonaBlocked)}
+                    aria-describedby={samplePersonaBlocked ? 'landing-sample-note' : undefined}
+                    className="w-full py-2.5 px-4 rounded-lg bg-[#E7F1E8] hover:bg-[#d7e8da] text-[#1F2A22] dark:bg-[#262626] dark:hover:bg-[#323232] dark:text-[#F8F5EE] text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     Load {persona.profile.name.split(' ')[0]}’s Workspace
                   </button>
